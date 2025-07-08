@@ -11,6 +11,13 @@
 (define-constant ERR_MEMBER_NOT_FOUND (err u109))
 (define-constant ERR_MEMBER_ALREADY_EXISTS (err u110))
 
+(define-constant ERR_INSUFFICIENT_REPUTATION (err u111))
+(define-constant MIN_REPUTATION_FOR_PROPOSALS u50)
+(define-constant SUCCESSFUL_PROPOSAL_POINTS u10)
+(define-constant VOTE_PARTICIPATION_POINTS u2)
+(define-constant REPUTATION_MULTIPLIER u100)
+
+
 (define-constant VOTING_PERIOD u1440)
 (define-constant QUORUM_THRESHOLD u51)
 (define-constant MIN_PROPOSAL_TOKENS u100)
@@ -282,5 +289,88 @@
       (/ (* member-tokens u100) total-tokens)
       u0
     )
+  )
+)
+
+(define-map member-reputation
+  principal
+  {
+    reputation-score: uint,
+    proposals-created: uint,
+    proposals-passed: uint,
+    votes-cast: uint,
+    last-activity: uint
+  }
+)
+
+(define-private (initialize-reputation (member principal))
+  (if (is-none (map-get? member-reputation member))
+    (map-set member-reputation member {
+      reputation-score: u100,
+      proposals-created: u0,
+      proposals-passed: u0,
+      votes-cast: u0,
+      last-activity: stacks-block-height
+    })
+    false
+  )
+)
+
+(define-private (update-reputation-on-vote (voter principal))
+  (let ((current-rep (default-to {
+    reputation-score: u100,
+    proposals-created: u0,
+    proposals-passed: u0,
+    votes-cast: u0,
+    last-activity: u0
+  } (map-get? member-reputation voter))))
+    (map-set member-reputation voter {
+      reputation-score: (+ (get reputation-score current-rep) VOTE_PARTICIPATION_POINTS),
+      proposals-created: (get proposals-created current-rep),
+      proposals-passed: (get proposals-passed current-rep),
+      votes-cast: (+ (get votes-cast current-rep) u1),
+      last-activity: stacks-block-height
+    })
+  )
+)
+
+(define-private (update-reputation-on-proposal (proposer principal) (success bool))
+  (let ((current-rep (default-to {
+    reputation-score: u100,
+    proposals-created: u0,
+    proposals-passed: u0,
+    votes-cast: u0,
+    last-activity: u0
+  } (map-get? member-reputation proposer))))
+    (map-set member-reputation proposer {
+      reputation-score: (if success 
+        (+ (get reputation-score current-rep) SUCCESSFUL_PROPOSAL_POINTS)
+        (if (> (get reputation-score current-rep) u5)
+          (- (get reputation-score current-rep) u5)
+          u0)),
+      proposals-created: (+ (get proposals-created current-rep) u1),
+      proposals-passed: (if success 
+        (+ (get proposals-passed current-rep) u1)
+        (get proposals-passed current-rep)),
+      votes-cast: (get votes-cast current-rep),
+      last-activity: stacks-block-height
+    })
+  )
+)
+
+(define-read-only (get-member-reputation (member principal))
+  (default-to {
+    reputation-score: u100,
+    proposals-created: u0,
+    proposals-passed: u0,
+    votes-cast: u0,
+    last-activity: u0
+  } (map-get? member-reputation member))
+)
+
+(define-read-only (calculate-reputation-weighted-vote (member principal))
+  (let ((base-tokens (get-member-tokens member))
+        (reputation-data (get-member-reputation member)))
+    (/ (* base-tokens (+ REPUTATION_MULTIPLIER (get reputation-score reputation-data))) REPUTATION_MULTIPLIER)
   )
 )
