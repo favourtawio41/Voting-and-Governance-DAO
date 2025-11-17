@@ -21,6 +21,10 @@ epoch = 3.1
 path = 'contracts/proposal-veto-system.clar'
 clarity_version = 3
 epoch = 3.1
+[contracts.proposal-expiration]
+path = 'contracts/proposal-expiration.clar'
+clarity_version = 3
+epoch = 3.1
 [repl.analysis]
 passes = ['check_checker']
 
